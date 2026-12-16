@@ -3,7 +3,7 @@ name: Formal Euler and exact rational convergence-budget proofs
 on:
   push:
     branches:
-      - main
+      - dirichlet
       - 'proof/**'
   pull_request:
   workflow_dispatch:

@@ -96,7 +96,7 @@ A checked induction proves the first obligation. The quotient uses nonvanishing;
 
 ## Wegert: present the mathematical value, not an invented zero/pole list
 
-[Wegert](https://github.com/isomorphismes/wegert) currently renders rational functions represented by zeros/poles. Its genuinely reusable boundary is [code/wegert_color.glsl](https://github.com/isomorphismes/wegert/blob/main/code/wegert_color.glsl), taking complex values or phase and logarithmic modulus.
+[Wegert](https://github.com/isomorphismes/wegert) currently renders rational functions represented by zeros/poles. Its genuinely reusable boundary is [code/wegert_color.glsl](https://github.com/isomorphismes/wegert/blob/wegert/code/wegert_color.glsl), taking complex values or phase and logarithmic modulus.
 
 First visualization: draw G(N,q) in the q-plane, preserving the canceled pair at q=1 and the nontrivial roots of unity. Then display one Euler local factor through q=chi(p)p^(-s). Later supply bounded Dirichlet sums and bounded Euler products, with truncation and the evaluated domain visible. A GPU shader cannot replace the theorem about infinite products.
 

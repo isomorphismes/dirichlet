@@ -2,7 +2,7 @@ name: Dirichlet host fixtures (not GPU/device qualification)
 on:
   push:
     branches:
-      - main
+      - dirichlet
       - 'work/**'
   pull_request:
 
