@@ -201,6 +201,35 @@ int dirichlet_characters_generate(
     *output=candidate;
     return 1;
 }
+/* Each mixed-radix digit names the character's value on one generator.
+   Lift that generator by CRT (identity on the other prime powers). Check
+   its action on every unit so that numerical callers need neither another
+   discrete-log table nor the verifier's exhaustive pair loop. */
+static int matches_index(const struct dirichlet_character *c) {
+    struct unit_basis basis;
+    unsigned q=c->modulus, d=c->phase_denominator, remaining=c->index;
+    if (!make_basis(q,&basis)) return 0;
+    for (unsigned i=0u; i<basis.factor_count; ++i) {
+        const struct local_factor *f=&basis.factors[i];
+        unsigned rest=q/f->modulus;
+        for (unsigned j=0u; j<f->count; ++j) {
+            unsigned generator=f->generators[j];
+            while (generator<q && generator%rest!=1u%rest)
+                generator+=f->modulus;
+            if (generator>=q) return 0;
+            unsigned order=f->orders[j], digit=remaining%order;
+            remaining/=order;
+            int step=c->phase[generator];
+            if (step<0 || (unsigned)step*order!=digit*d) return 0;
+            for (unsigned n=0u; n<q; ++n)
+                if (c->phase[n]>=0 &&
+                    c->phase[n*generator%q]!=(c->phase[n]+step)%(int)d)
+                    return 0;
+        }
+    }
+    return remaining==0u;
+}
+
 int dirichlet_characters_verify(const struct dirichlet_character *c) {
     if (c==NULL || dirichlet_characters_count(c->modulus)==0u ||
         c->index>=dirichlet_characters_count(c->modulus) ||
@@ -226,11 +255,11 @@ int dirichlet_characters_verify(const struct dirichlet_character *c) {
     if ((c->parity==0u && at_minus_one!=0) ||
         (c->parity==1u && (unsigned)(2*at_minus_one)!=c->phase_denominator))
         return 0;
-    return 1;
+    return matches_index(c);
 }
 static double complex invalid_value(void) { return CMPLX(NAN,NAN); }
 
-/* Shape check is cheap enough at a numerical FFI boundary. A caller
+/* Check shape and identity at the numerical FFI boundary. A caller
    requiring a mathematical certificate must run the separate exhaustive
    dirichlet_characters_verify once when accepting a descriptor. */
 static int valid_for_evaluation(const struct dirichlet_character *c) {
@@ -248,7 +277,7 @@ static int valid_for_evaluation(const struct dirichlet_character *c) {
         if ((unit && (phase<0 || (unsigned)phase>=c->phase_denominator)) ||
             (!unit && phase!=-1)) return 0;
     }
-    return 1;
+    return matches_index(c);
 }
 static double complex coefficient(const struct dirichlet_character *c, unsigned n) {
     int exponent=c->phase[n%c->modulus];

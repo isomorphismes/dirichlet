@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_MODULUS, characterCount, generateCharacter, verifyCharacter,
+  MAX_MODULUS, characterCount, generateCharacter, verifyCharacter, characterValue,
   finiteCharacterSum, finiteCharacterLocal, finiteCharacterProduct
 } from "../web/characters.mjs";
 import {shaderCharacterPayload} from "../web/character-selection.mjs";
@@ -10,6 +10,7 @@ const copy = character => ({...character,phases:[...character.phases]});
 function rejectDescriptor(character,label) {
   assert.equal(verifyCharacter(character),false,label+": verifier");
   assert.throws(()=>shaderCharacterPayload(character),RangeError,label+": shader payload");
+  assert.throws(()=>characterValue(character,2),RangeError,label+": value");
   assert.throws(()=>finiteCharacterSum(character,3,[2,0]),RangeError,label+": finite sum");
   assert.throws(()=>finiteCharacterLocal(character,3,[2,0]),RangeError,label+": local factor");
   assert.throws(()=>finiteCharacterProduct(character,5,[2,0]),RangeError,label+": finite product");
@@ -19,6 +20,29 @@ test("descriptor indices must be bounded nonnegative integers",()=>{
   const character=generateCharacter(5,1);
   for (const index of [-1,0.5,NaN,undefined,null,"1",1n,Infinity,characterCount(5)])
     rejectDescriptor({...character,index},"index "+String(index));
+});
+
+test("a quartic character and its conjugate cannot exchange indices",()=>{
+  for (const [index,sign] of [[1,1],[3,-1]]) {
+    const character=generateCharacter(5,index);
+    assert.equal(shaderCharacterPayload(character).phases[2],index);
+    assert.deepEqual(finiteCharacterSum(character,2,[2,0]),[1,sign/4]);
+    rejectDescriptor({...character,index:4-index},"conjugate with index "+index);
+  }
+});
+
+test("every nontrivial catalogue rejects a cyclic shift of just the labels",()=>{
+  let rejected=0;
+  for (let q=1;q<=MAX_MODULUS;q++) {
+    const count=characterCount(q);
+    if (count<2) continue;
+    for (let k=0;k<count;k++) {
+      const mixed={...generateCharacter(q,k),index:(k+1)%count};
+      assert.equal(verifyCharacter(mixed),false,"q="+q+" index="+k);
+      rejected++;
+    }
+  }
+  assert.equal(rejected,5020);
 });
 
 test("metadata must keep its exact integer and boolean representation",()=>{
@@ -89,7 +113,7 @@ test("all valid generated tables retain exact shader payloads",()=>{
       checked++;
     }
   }
-  assert.ok(checked>0);
+  assert.equal(checked,5022);
 });
 
 test("historical presets retain their payload and input bounds",()=>{

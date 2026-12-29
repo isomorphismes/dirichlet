@@ -12,23 +12,29 @@ permissions:
 jobs:
   generated-character-math:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # A cold source build of the pinned ICK frontend exceeded 12 minutes.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Check independent CRT construction and orthogonality (JavaScript)
+        run: node --test tests/characters.test.mjs tests/character-selection.test.mjs
       - name: Prepare the declared ICK C frontend
         id: ick
         uses: isomorphisms/ai-ci/ick-host@903b2cb27ea572c9c6cb2ffa9f39e0fbf06ec9f8
+      - name: Reject relabelled characters at the native shader uniform boundary
+        run: |
+          "${{ steps.ick.outputs.compiler }}" -fno-link-libatomic -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            code/dirichlet_view.c code/characters.c tests/dirichlet-view.c -lm -o /tmp/dirichlet-view
+          /tmp/dirichlet-view
       - name: Check exact finite-group generation, conductors, parity and orthogonality (C11)
         run: |
           "${{ steps.ick.outputs.compiler }}" -fno-link-libatomic -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
             code/characters.c code/dirichlet_eval.c tests/characters-host.c -lm \
             -o /tmp/dirichlet-characters-host
           /tmp/dirichlet-characters-host
-      - name: Check independent CRT construction and orthogonality (JavaScript)
-        run: node --test tests/characters.test.mjs tests/character-selection.test.mjs
       - name: Compare independent C11/JavaScript generated character values and finite sums/products
         run: |
           "${{ steps.ick.outputs.compiler }}" -fno-link-libatomic -std=c11 -O2 -Wall -Wextra -Werror -pedantic \

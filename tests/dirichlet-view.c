@@ -72,6 +72,13 @@ int main(void) {
     assert(uniforms.generated_phases[3] == 3);
     assert(uniforms.generated_phases[4] == 2);
     assert(uniforms.generated_phases[5] == -1);
+    view.generated_character.index=3;
+    assert(!dirichlet_view_uniforms(&view,576,1152,&uniforms));
+    assert(dirichlet_view_set_generated(&view,5,3));
+    assert(dirichlet_view_uniforms(&view,576,1152,&uniforms));
+    assert(uniforms.generated_phases[2] == 3);
+    view.generated_character.index=1;
+    assert(!dirichlet_view_uniforms(&view,576,1152,&uniforms));
     assert(dirichlet_view_set_character(&view,DIRICHLET_CHI8));
     assert(!view.uses_generated);
     assert(dirichlet_view_uniforms(&view,576,1152,&uniforms));
