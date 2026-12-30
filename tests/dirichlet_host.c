@@ -9,6 +9,29 @@ static int near(double complex actual, double complex expected, double tolerance
     return cabs(actual - expected) <= tolerance;
 }
 
+/* The integer table and the returned complex value cross different paths.
+   Check both conjugates at the public boundary, including the zero coordinate
+   that a rounded polar-to-Cartesian conversion can leave slightly nonzero. */
+static int check_quartic_values(void) {
+    static const int real[] = {0, 1, 0, 0, -1};
+    static const int imag[] = {0, 0, 1, -1, 0};
+    int valid = 1;
+    for (unsigned conjugate = 0; conjugate < 2; ++conjugate) {
+        unsigned id = conjugate ? DIRICHLET_CHI5_MINUS : DIRICHLET_CHI5_PLUS;
+        for (unsigned n = 0; n < 5; ++n) {
+            double complex value = dirichlet_character_value(id, n);
+            int expected_imag = conjugate ? -imag[n] : imag[n];
+            if (creal(value) != real[n] || cimag(value) != expected_imag) {
+                fprintf(stderr, "character %u residue %u returned (%a, %a), "
+                        "expected (%d, %d)\n", id, n, creal(value), cimag(value),
+                        real[n], expected_imag);
+                valid = 0;
+            }
+        }
+    }
+    return valid;
+}
+
 int main(void) {
     assert(dirichlet_chi4(1) == 1);
     assert(dirichlet_chi4(2) == 0);
@@ -61,8 +84,10 @@ int main(void) {
     assert(dirichlet_character_modulus(DIRICHLET_CHARACTER_COUNT)==0);
     assert(!dirichlet_character_table_valid(DIRICHLET_CHARACTER_COUNT));
     assert(!isfinite(creal(dirichlet_character_value(DIRICHLET_CHARACTER_COUNT,1))));
+    int quartic_values_valid = check_quartic_values();
     assert(dirichlet_character_value(DIRICHLET_CHI5_PLUS,2)==I);
     assert(dirichlet_character_value(DIRICHLET_CHI5_MINUS,2)==-I);
+    assert(quartic_values_valid);
     assert(dirichlet_character_value(DIRICHLET_CHI8,7)==1.0);
     assert(dirichlet_character_value(DIRICHLET_CHI0_MOD4,3)==1.0);
     assert(dirichlet_character_value(DIRICHLET_CHI1,2)==1.0);
