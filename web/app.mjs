@@ -42,7 +42,7 @@ function formatComplex(z) {
 function probeAt(z) {
   probePoint = [...z];
   try {
-    const v = evaluate(model(),cutoff(),prime(),z), mag = Math.hypot(v[0],v[1]);
+    const v = evaluate(model(),cutoff(),prime(),z,character()), mag = Math.hypot(v[0],v[1]);
     const extra = Number.isFinite(mag) && mag > 0 ?
       "\narg = " + formatNumber(Math.atan2(v[1],v[0])) +
       " rad · ln|f| = " + formatNumber(Math.log(mag)) : "";
