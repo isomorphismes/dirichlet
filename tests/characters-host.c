@@ -24,13 +24,17 @@ static struct dirichlet_character generated(unsigned q, unsigned id) {
     return result;
 }
 
-static void reject_relabelled(struct dirichlet_character c, unsigned wrong_index) {
-    c.index=wrong_index;
+static void reject_descriptor(struct dirichlet_character c) {
     assert(!dirichlet_characters_verify(&c));
     assert(!isfinite(creal(dirichlet_characters_value(&c,2))));
     assert(!isfinite(creal(dirichlet_characters_partial_sum(&c,2,2))));
     assert(!isfinite(creal(dirichlet_characters_local_factor(&c,2,2))));
     assert(!isfinite(creal(dirichlet_characters_finite_product(&c,2,2))));
+}
+
+static void reject_relabelled(struct dirichlet_character c, unsigned wrong_index) {
+    c.index=wrong_index;
+    reject_descriptor(c);
 }
 
 int main(void) {
@@ -92,6 +96,20 @@ int main(void) {
     assert(near(dirichlet_characters_value(&chi5_minus,2),-I,1e-13));
     reject_relabelled(chi5_plus,3);
     reject_relabelled(chi5_minus,1);
+
+    /* Each replacement is in range but inconsistent with this character. */
+    struct dirichlet_character bad=chi5_plus;
+    bad.conductor=1;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.value_order=2;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.parity=0;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.phase[bad.modulus]=0;
+    reject_descriptor(bad);
     assert(near(dirichlet_characters_value(&chi8,7),1.0,1e-13));
     assert(near(dirichlet_characters_value(&chi4,3),-1.0,1e-13));
     for (unsigned n=0u;n<=127u;++n) {

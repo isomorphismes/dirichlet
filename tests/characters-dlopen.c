@@ -44,6 +44,10 @@ int main(int argc, char **argv) {
     assert(verify(&chi));
     assert(chi.conductor==5u && chi.value_order==4u && chi.parity==1u);
     assert(cabs(value(&chi,2u)-I)<1e-13);
+    chi.conductor=1;
+    assert(!verify(&chi));
+    assert(!isfinite(creal(value(&chi,2u))));
+    chi.conductor=5;
     chi.index=3;
     assert(!verify(&chi));
     assert(!isfinite(creal(value(&chi,2u))));

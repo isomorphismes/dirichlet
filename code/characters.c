@@ -230,24 +230,20 @@ static int matches_index(const struct dirichlet_character *c) {
     return remaining==0u;
 }
 
-int dirichlet_characters_verify(const struct dirichlet_character *c) {
+/* Check every field at each public entry point. The generator action
+   identifies the character without the verifier's all-pairs proof. */
+static int valid_for_evaluation(const struct dirichlet_character *c) {
     if (c==NULL || dirichlet_characters_count(c->modulus)==0u ||
         c->index>=dirichlet_characters_count(c->modulus) ||
-        c->phase_denominator==0u || c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
+        c->phase_denominator==0u ||
+        c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
         c->phase[1u%c->modulus]!=0 || c->parity>1u) return 0;
     unsigned q=c->modulus;
-    for (unsigned a=0u; a<DIRICHLET_CHARACTER_MAX_MODULUS; ++a) {
-        int expected_unit=(a<q && gcd_u(a,q)==1u);
-        int phase=c->phase[a];
-        if (!expected_unit) { if (phase!=-1) return 0; continue; }
-        if (phase<0 || (unsigned)phase>=c->phase_denominator) return 0;
-        for (unsigned b=0u; b<q; ++b) {
-            unsigned residue=(a*b)%q;
-            if (c->phase[b]<0) {
-                if (c->phase[residue]!=-1) return 0;
-            } else if (c->phase[residue] !=
-                (phase+c->phase[b])%(int)c->phase_denominator) return 0;
-        }
+    for (unsigned n=0u;n<DIRICHLET_CHARACTER_MAX_MODULUS;++n) {
+        int unit=n<q && gcd_u(n,q)==1u;
+        int phase=c->phase[n];
+        if ((unit && (phase<0 || (unsigned)phase>=c->phase_denominator)) ||
+            (!unit && phase!=-1)) return 0;
     }
     if (derived_value_order(c)!=c->value_order ||
         derived_conductor(c)!=c->conductor) return 0;
@@ -257,28 +253,25 @@ int dirichlet_characters_verify(const struct dirichlet_character *c) {
         return 0;
     return matches_index(c);
 }
+
+int dirichlet_characters_verify(const struct dirichlet_character *c) {
+    if (!valid_for_evaluation(c)) return 0;
+    unsigned q=c->modulus;
+    for (unsigned a=0u; a<q; ++a) {
+        int phase=c->phase[a];
+        if (phase<0) continue;
+        for (unsigned b=0u; b<q; ++b) {
+            unsigned residue=(a*b)%q;
+            if (c->phase[b]<0) {
+                if (c->phase[residue]!=-1) return 0;
+            } else if (c->phase[residue] !=
+                (phase+c->phase[b])%(int)c->phase_denominator) return 0;
+        }
+    }
+    return 1;
+}
 static double complex invalid_value(void) { return CMPLX(NAN,NAN); }
 
-/* Check shape and identity at the numerical FFI boundary. A caller
-   requiring a mathematical certificate must run the separate exhaustive
-   dirichlet_characters_verify once when accepting a descriptor. */
-static int valid_for_evaluation(const struct dirichlet_character *c) {
-    if (c==NULL || dirichlet_characters_count(c->modulus)==0u ||
-        c->index>=dirichlet_characters_count(c->modulus) ||
-        c->phase_denominator==0u ||
-        c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
-        c->phase[1u%c->modulus]!=0 ||
-        c->conductor==0u || c->modulus%c->conductor!=0u ||
-        c->value_order==0u || c->phase_denominator%c->value_order!=0u ||
-        c->parity>1u) return 0;
-    for (unsigned n=0u;n<c->modulus;++n) {
-        int unit=gcd_u(n,c->modulus)==1u;
-        int phase=c->phase[n];
-        if ((unit && (phase<0 || (unsigned)phase>=c->phase_denominator)) ||
-            (!unit && phase!=-1)) return 0;
-    }
-    return matches_index(c);
-}
 static double complex coefficient(const struct dirichlet_character *c, unsigned n) {
     int exponent=c->phase[n%c->modulus];
     if (exponent<0) return 0.0;
