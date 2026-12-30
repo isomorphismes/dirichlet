@@ -73,3 +73,79 @@ test("quartic conjugates and distinct principal characters", () => {
   assert.throws(()=>finiteProduct(0,[2,0],7),RangeError);
   assert.throws(()=>local(2,[2,0],7),RangeError);
 });
+
+test("point probe follows quartic selector changes at the same point", async t => {
+  // Run the real page handlers without a GL context. The browser parity
+  // grid checks both quartics separately at p=2 and s=2 in the shader.
+  const controls = new Map();
+  function getElementById(id) {
+    if (!controls.has(id)) controls.set(id, new EventTarget());
+    return controls.get(id);
+  }
+  getElementById("portrait").getContext = () => null;
+  getElementById("prime").value = "3";
+  getElementById("prime").options = [{value:"2"}];
+  getElementById("character").options = ["2","3","7"].map(value => ({value}));
+  getElementById("generated-index").replaceChildren = fragment => {
+    getElementById("generated-index").options = fragment.options;
+  };
+  const globals = {
+    document: {
+      getElementById,
+      createElement: () => ({}),
+      createDocumentFragment: () => ({
+        options: [], appendChild(option) { this.options.push(option); }
+      })
+    },
+    location: {search:"?model=1&prime=2&character=2"},
+    window: new EventTarget()
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {value, configurable:true});
+    t.after(() => {
+      if (prior) Object.defineProperty(globalThis, name, prior);
+      else delete globalThis[name];
+    });
+  }
+  await import("../web/app.mjs");
+  function select(id, value, event="change") {
+    const input = getElementById(id);
+    input.value = String(value);
+    input.dispatchEvent(new Event(event));
+  }
+  function check(sign, real, imag, symbol = sign > 0 ? "χ₅⁺" : "χ₅⁻") {
+    assert.ok(getElementById("formula").textContent.includes(symbol));
+    const lines = getElementById("probe").textContent.split("\n");
+    assert.equal(lines[0], "s = 2 + 0i");
+    const match = /^f = ([\d.]+) ([+−]) ([\d.]+)i$/.exec(lines[1]);
+    assert.ok(match, lines[1]);
+    near([Number(match[1]), (match[2] === "−" ? -1 : 1)*Number(match[3])],
+         [real, sign*imag], 1e-7);
+  }
+  check(1, 16/17, 4/17);
+  select("character", 3);
+  check(-1, 16/17, 4/17);
+  for (const mode of [2,3]) {
+    select("model", mode);
+    select("cutoff", 2, "input");
+    for (const sign of [-1,1]) {
+      select("character", sign < 0 ? 3 : 2);
+      check(sign, ...(mode === 2 ? [1,1/4] : [16/17,4/17]));
+    }
+  }
+  // The generated catalogue uses its own indices for the same conjugates.
+  select("character", 7);
+  select("generated-modulus", 5);
+  assert.deepEqual(getElementById("generated-index").options.map(o=>o.value),
+                   ["0","1","2","3"]);
+  for (const mode of [1,2,3]) {
+    select("model", mode);
+    select("cutoff", 2, "input");
+    for (const [index,sign] of [[1,1],[3,-1],[1,1]]) {
+      select("generated-index", index);
+      const [real,imag] = mode === 2 ? [1,1/4] : [16/17,4/17];
+      check(sign, real, imag, "χ(5,"+index+")");
+    }
+  }
+});
