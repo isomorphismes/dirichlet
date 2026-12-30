@@ -155,15 +155,31 @@ export function enumerateCharacters(modulus) {
 export function verifyCharacter(c) {
   if (!c || !Number.isInteger(c.modulus) || !Array.isArray(c.phases) ||
       c.phases.length!==c.modulus || c.modulus<1 ||
-      c.modulus>MAX_MODULUS || characterCount(c.modulus)<=c.index ||
+      c.modulus>MAX_MODULUS || !Number.isInteger(c.index) || c.index<0 ||
+      characterCount(c.modulus)<=c.index ||
       !Number.isInteger(c.phaseDenominator) || c.phaseDenominator<1 ||
-      c.phaseDenominator>MAX_MODULUS || c.parity!==0 && c.parity!==1)
+      c.phaseDenominator>MAX_MODULUS ||
+      !Number.isInteger(c.valueOrder) || c.valueOrder<1 ||
+      c.phaseDenominator%c.valueOrder!==0 ||
+      !Number.isInteger(c.conductor) || c.conductor<1 ||
+      c.modulus%c.conductor!==0 || typeof c.primitive!=="boolean" ||
+      c.parity!==0 && c.parity!==1)
     return false;
   const q=c.modulus, d=c.phaseDenominator;
   if (c.phases[1%q]!==0) return false;
+  // Conjugates can share every invariant below. Match the indexed character
+  // on all units, comparing fractions exactly without evaluating roots.
+  const expected=generateCharacter(q,c.index);
+  // Reject malformed entries before pair arithmetic (including coercions).
   for (let a=0;a<q;a++) {
     const exp=c.phases[a], unit=gcd(a,q)===1;
-    if (!unit && exp!==-1 || unit && !(exp>=0 && exp<d)) return false;
+    if (!Number.isInteger(exp) ||
+        !unit && exp!==-1 || unit && !(exp>=0 && exp<d)) return false;
+    if (unit && exp*expected.phaseDenominator!==expected.phases[a]*d)
+      return false;
+  }
+  for (let a=0;a<q;a++) {
+    const exp=c.phases[a], unit=gcd(a,q)===1;
     for (let b=0;b<q;b++) {
       const next=c.phases[a*b%q];
       if (unit && gcd(b,q)===1) {
@@ -182,15 +198,14 @@ export function verifyCharacter(c) {
 }
 
 export function characterValue(c,n) {
-  if (!c || !Number.isSafeInteger(n) || n<0 ||
-      !Number.isInteger(c.modulus) || c.modulus<1 || c.modulus>MAX_MODULUS ||
-      !Array.isArray(c.phases) || c.phases.length!==c.modulus ||
-      !Number.isInteger(c.phaseDenominator) || c.phaseDenominator<1)
+  if (!Number.isSafeInteger(n) || n<0 || !verifyCharacter(c))
     throw new RangeError("character or n");
+  return coefficient(c,n);
+}
+// Finite sums and products validate the descriptor once at their boundary.
+function coefficient(c,n) {
   const phase=c.phases[n%c.modulus];
   if (phase===-1) return [0,0];
-  if (!Number.isInteger(phase) || phase<0 || phase>=c.phaseDenominator)
-    throw new RangeError("character phase");
   if (phase===0) return [1,0];
   const angle=2*PI*phase/c.phaseDenominator;
   return [Math.cos(angle),Math.sin(angle)];
@@ -216,13 +231,13 @@ export function finiteCharacterSum(c,lastN,s) {
     throw new RangeError("character or sum cutoff");
   let total=[0,0];
   for (let n=1;n<=lastN;n++)
-    total=add(total,multiply(characterValue(c,n),nToMinusS(n,s)));
+    total=add(total,multiply(coefficient(c,n),nToMinusS(n,s)));
   return total;
 }
 export function finiteCharacterLocal(c,p,s) {
   if (!verifyCharacter(c) || !prime(p) || p>31)
     throw new RangeError("character or prime");
-  const x=multiply(characterValue(c,p),nToMinusS(p,s));
+  const x=multiply(coefficient(c,p),nToMinusS(p,s));
   return inverse([1-x[0],-x[1]]);
 }
 export function finiteCharacterProduct(c,lastPrime,s) {
@@ -232,7 +247,7 @@ export function finiteCharacterProduct(c,lastPrime,s) {
   let value=[1,0];
   for (let p=2;p<=lastPrime;p++)
     if (prime(p)) {
-      const x=multiply(characterValue(c,p),nToMinusS(p,s));
+      const x=multiply(coefficient(c,p),nToMinusS(p,s));
       value=multiply(value,inverse([1-x[0],-x[1]]));
     }
   return value;

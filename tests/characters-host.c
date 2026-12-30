@@ -24,6 +24,19 @@ static struct dirichlet_character generated(unsigned q, unsigned id) {
     return result;
 }
 
+static void reject_descriptor(struct dirichlet_character c) {
+    assert(!dirichlet_characters_verify(&c));
+    assert(!isfinite(creal(dirichlet_characters_value(&c,2))));
+    assert(!isfinite(creal(dirichlet_characters_partial_sum(&c,2,2))));
+    assert(!isfinite(creal(dirichlet_characters_local_factor(&c,2,2))));
+    assert(!isfinite(creal(dirichlet_characters_finite_product(&c,2,2))));
+}
+
+static void reject_relabelled(struct dirichlet_character c, unsigned wrong_index) {
+    c.index=wrong_index;
+    reject_descriptor(c);
+}
+
 int main(void) {
     assert(dirichlet_characters_count(0)==0);
     assert(dirichlet_characters_count(129)==0);
@@ -41,6 +54,7 @@ int main(void) {
         for (unsigned id=0u;id<count;++id) {
             struct dirichlet_character c=generated(modulus,id);
             catalogue[id]=c;
+            if (count>1u) reject_relabelled(c,(id+1u)%count);
             assert(c.modulus==modulus && c.index==id);
             assert(c.conductor>=1u && modulus%c.conductor==0u);
             assert(c.phase_denominator%c.value_order==0u);
@@ -80,6 +94,22 @@ int main(void) {
     assert(zeta.conductor==1 && zeta.value_order==1);
     assert(near(dirichlet_characters_value(&chi5_plus,2),I,1e-13));
     assert(near(dirichlet_characters_value(&chi5_minus,2),-I,1e-13));
+    reject_relabelled(chi5_plus,3);
+    reject_relabelled(chi5_minus,1);
+
+    /* Each replacement is in range but inconsistent with this character. */
+    struct dirichlet_character bad=chi5_plus;
+    bad.conductor=1;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.value_order=2;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.parity=0;
+    reject_descriptor(bad);
+    bad=chi5_plus;
+    bad.phase[bad.modulus]=0;
+    reject_descriptor(bad);
     assert(near(dirichlet_characters_value(&chi8,7),1.0,1e-13));
     assert(near(dirichlet_characters_value(&chi4,3),-1.0,1e-13));
     for (unsigned n=0u;n<=127u;++n) {
@@ -114,6 +144,11 @@ int main(void) {
         }
     }
     struct dirichlet_character corrupt=chi5_plus;
+    /* Preserve the value on generator 2 but corrupt its square. */
+    corrupt.phase[4]=0;
+    assert(!dirichlet_characters_verify(&corrupt));
+    assert(!isfinite(creal(dirichlet_characters_value(&corrupt,4))));
+    corrupt=chi5_plus;
     corrupt.phase[1]=1;
     assert(!dirichlet_characters_verify(&corrupt));
     assert(!isfinite(creal(dirichlet_characters_value(&corrupt,2))));

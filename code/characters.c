@@ -201,17 +201,65 @@ int dirichlet_characters_generate(
     *output=candidate;
     return 1;
 }
-int dirichlet_characters_verify(const struct dirichlet_character *c) {
+/* Each mixed-radix digit names the character's value on one generator.
+   Lift that generator by CRT (identity on the other prime powers). Check
+   its action on every unit so that numerical callers need neither another
+   discrete-log table nor the verifier's exhaustive pair loop. */
+static int matches_index(const struct dirichlet_character *c) {
+    struct unit_basis basis;
+    unsigned q=c->modulus, d=c->phase_denominator, remaining=c->index;
+    if (!make_basis(q,&basis)) return 0;
+    for (unsigned i=0u; i<basis.factor_count; ++i) {
+        const struct local_factor *f=&basis.factors[i];
+        unsigned rest=q/f->modulus;
+        for (unsigned j=0u; j<f->count; ++j) {
+            unsigned generator=f->generators[j];
+            while (generator<q && generator%rest!=1u%rest)
+                generator+=f->modulus;
+            if (generator>=q) return 0;
+            unsigned order=f->orders[j], digit=remaining%order;
+            remaining/=order;
+            int step=c->phase[generator];
+            if (step<0 || (unsigned)step*order!=digit*d) return 0;
+            for (unsigned n=0u; n<q; ++n)
+                if (c->phase[n]>=0 &&
+                    c->phase[n*generator%q]!=(c->phase[n]+step)%(int)d)
+                    return 0;
+        }
+    }
+    return remaining==0u;
+}
+
+/* Check every field at each public entry point. The generator action
+   identifies the character without the verifier's all-pairs proof. */
+static int valid_for_evaluation(const struct dirichlet_character *c) {
     if (c==NULL || dirichlet_characters_count(c->modulus)==0u ||
         c->index>=dirichlet_characters_count(c->modulus) ||
-        c->phase_denominator==0u || c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
+        c->phase_denominator==0u ||
+        c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
         c->phase[1u%c->modulus]!=0 || c->parity>1u) return 0;
     unsigned q=c->modulus;
-    for (unsigned a=0u; a<DIRICHLET_CHARACTER_MAX_MODULUS; ++a) {
-        int expected_unit=(a<q && gcd_u(a,q)==1u);
+    for (unsigned n=0u;n<DIRICHLET_CHARACTER_MAX_MODULUS;++n) {
+        int unit=n<q && gcd_u(n,q)==1u;
+        int phase=c->phase[n];
+        if ((unit && (phase<0 || (unsigned)phase>=c->phase_denominator)) ||
+            (!unit && phase!=-1)) return 0;
+    }
+    if (derived_value_order(c)!=c->value_order ||
+        derived_conductor(c)!=c->conductor) return 0;
+    int16_t at_minus_one=c->phase[(q-1u)%q];
+    if ((c->parity==0u && at_minus_one!=0) ||
+        (c->parity==1u && (unsigned)(2*at_minus_one)!=c->phase_denominator))
+        return 0;
+    return matches_index(c);
+}
+
+int dirichlet_characters_verify(const struct dirichlet_character *c) {
+    if (!valid_for_evaluation(c)) return 0;
+    unsigned q=c->modulus;
+    for (unsigned a=0u; a<q; ++a) {
         int phase=c->phase[a];
-        if (!expected_unit) { if (phase!=-1) return 0; continue; }
-        if (phase<0 || (unsigned)phase>=c->phase_denominator) return 0;
+        if (phase<0) continue;
         for (unsigned b=0u; b<q; ++b) {
             unsigned residue=(a*b)%q;
             if (c->phase[b]<0) {
@@ -220,41 +268,23 @@ int dirichlet_characters_verify(const struct dirichlet_character *c) {
                 (phase+c->phase[b])%(int)c->phase_denominator) return 0;
         }
     }
-    if (derived_value_order(c)!=c->value_order ||
-        derived_conductor(c)!=c->conductor) return 0;
-    int16_t at_minus_one=c->phase[(q-1u)%q];
-    if ((c->parity==0u && at_minus_one!=0) ||
-        (c->parity==1u && (unsigned)(2*at_minus_one)!=c->phase_denominator))
-        return 0;
     return 1;
 }
 static double complex invalid_value(void) { return CMPLX(NAN,NAN); }
 
-/* Shape check is cheap enough at a numerical FFI boundary. A caller
-   requiring a mathematical certificate must run the separate exhaustive
-   dirichlet_characters_verify once when accepting a descriptor. */
-static int valid_for_evaluation(const struct dirichlet_character *c) {
-    if (c==NULL || dirichlet_characters_count(c->modulus)==0u ||
-        c->index>=dirichlet_characters_count(c->modulus) ||
-        c->phase_denominator==0u ||
-        c->phase_denominator>DIRICHLET_CHARACTER_MAX_MODULUS ||
-        c->phase[1u%c->modulus]!=0 ||
-        c->conductor==0u || c->modulus%c->conductor!=0u ||
-        c->value_order==0u || c->phase_denominator%c->value_order!=0u ||
-        c->parity>1u) return 0;
-    for (unsigned n=0u;n<c->modulus;++n) {
-        int unit=gcd_u(n,c->modulus)==1u;
-        int phase=c->phase[n];
-        if ((unit && (phase<0 || (unsigned)phase>=c->phase_denominator)) ||
-            (!unit && phase!=-1)) return 0;
-    }
-    return 1;
-}
 static double complex coefficient(const struct dirichlet_character *c, unsigned n) {
     int exponent=c->phase[n%c->modulus];
     if (exponent<0) return 0.0;
     double angle=(2.0*acos(-1.0)*(double)exponent)/(double)c->phase_denominator;
     return CMPLX(cos(angle),sin(angle));
+}
+/* Foreign libm complex calls use a Cartesian ABI. Keep ICK's complex storage
+   inside this translation unit and cross that boundary through scalar calls. */
+static double complex n_to_minus_s(unsigned n, double complex s) {
+    double logarithm=log((double)n);
+    double magnitude=exp(-creal(s)*logarithm);
+    double angle=-cimag(s)*logarithm;
+    return CMPLX(magnitude*cos(angle),magnitude*sin(angle));
 }
 double complex dirichlet_characters_value(
     const struct dirichlet_character *c, unsigned n
@@ -275,7 +305,7 @@ double complex dirichlet_characters_partial_sum(
     double complex total=0.0;
     for (unsigned n=1u; n<=last_n; ++n) {
         if (c->phase[n%c->modulus]<0) continue;
-        total+=coefficient(c,n)*cexp(-s*log((double)n));
+        total+=coefficient(c,n)*n_to_minus_s(n,s);
     }
     return total;
 }
@@ -284,7 +314,7 @@ double complex dirichlet_characters_local_factor(
 ) {
     if (prime>MAX_PRIME || !is_prime(prime) || !valid_for_evaluation(c))
         return invalid_value();
-    return 1.0/(1.0-coefficient(c,prime)*cexp(-s*log((double)prime)));
+    return 1.0/(1.0-coefficient(c,prime)*n_to_minus_s(prime,s));
 }
 double complex dirichlet_characters_finite_product(
     const struct dirichlet_character *c, unsigned last_prime, double complex s
@@ -294,7 +324,7 @@ double complex dirichlet_characters_finite_product(
     double complex total=1.0;
     for (unsigned p=2u;p<=last_prime;++p) {
         if (!is_prime(p)) continue;
-        total*=1.0/(1.0-coefficient(c,p)*cexp(-s*log((double)p)));
+        total*=1.0/(1.0-coefficient(c,p)*n_to_minus_s(p,s));
     }
     return total;
 }
