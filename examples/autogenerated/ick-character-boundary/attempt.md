@@ -69,3 +69,20 @@ that exact native profile before running the unchanged complete legacy test,
 viewport fixtures and independent 243-sample numerical grid. Its checkout is
 bound to the actual PR head. This is a pending actual consumer observation,
 not a claim that changing the profile fixes the exact-equality failure.
+
+## Exact quartic values at the public C boundary
+
+The [native runtime replay](https://github.com/isomorphismes/dirichlet/actions/runs/52628042562/job/162859057724)
+also failed the original equality with I. A separate x86-64 ICK probe copied
+the two storage slots through a non-inlined call. The unit-radius quarter turn
+had the expected double angle 0x1.921fb54442d18p+0, but its cosine left a real
+part of 0x1.1a62633145c07p-54. Both conjugates showed the same residual.
+The negative real unit had an imaginary residual twice that size.
+
+[isomorphisms/ick PR #107, “Restore exact Cartesian zeros at stored principal axis angles”](https://github.com/isomorphisms/ick/pull/107)
+addresses extraction and constant folding at the exact stored angles. The
+host workflow pins 2aa624e60f00a7c8ced2558e35f0b1ebd695819c. It exercises the
+original comparisons with I and -I, both coordinates at all five residues
+for each conjugate, both numerical grids and the generated shared library
+under one compiler and runtime. The separate generated-character workflow
+continues to exercise its earlier profile.

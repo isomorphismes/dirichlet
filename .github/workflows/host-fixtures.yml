@@ -17,11 +17,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Check out the accepted native complex runtime source
+      - name: Check out the pinned ICK source with principal-axis extraction
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          repository: dilapidated-shed/ick
-          ref: b52d9acce9c71cd8e84494ffa28c03a973a39011
+          repository: isomorphisms/ick
+          ref: 2aa624e60f00a7c8ced2558e35f0b1ebd695819c
           path: .ick-native
           submodules: true
           persist-credentials: false
@@ -47,6 +47,19 @@ jobs:
           "$ICK" -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
             code/dirichlet_eval.c code/characters.c tests/numeric-grid-cli.c -lm -o /tmp/dirichlet-grid
           node tests/cpu-grid.mjs /tmp/dirichlet-grid
+      - name: Verify the generated character grid and shared library with the same native runtime
+        run: |
+          "$ICK" -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            code/characters.c code/dirichlet_eval.c tests/characters-host.c -lm -o /tmp/characters-host
+          /tmp/characters-host
+          "$ICK" -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            code/characters.c tests/characters-grid-cli.c -lm -o /tmp/characters-grid
+          node tests/characters-cpu-grid.mjs /tmp/characters-grid
+          "$ICK" -std=c11 -O2 -fPIC -shared -Wall -Wextra -Werror -pedantic \
+            code/characters.c -lm -o /tmp/libdirichlet_characters.so
+          "$ICK" -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            tests/characters-dlopen.c -ldl -lm -o /tmp/characters-dlopen
+          /tmp/characters-dlopen /tmp/libdirichlet_characters.so
       - name: Check browser smoke script shell syntax before GPU acceptance
         run: bash -n tests/browser-smoke.sh
       - name: Check browser JavaScript syntax
