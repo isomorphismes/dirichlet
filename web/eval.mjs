@@ -1,5 +1,7 @@
 // Finite CPU probe independent of C11 and GLSL. A complex value is [Re, Im].
-export const LIMITS = Object.freeze({geometric:32, series:127, prime:31});
+import {MAX_PRIME,isPrime,isLocalPrime} from "./primes.mjs";
+export {isPrime};
+export const LIMITS = Object.freeze({geometric:32, series:127, prime:MAX_PRIME});
 
 // Complete finite residue tables for selected characters; values are exact
 // Gaussian integers. No arbitrary character construction or nebentypus.
@@ -31,11 +33,6 @@ export function chi4(n) {
   if (!Number.isSafeInteger(n) || n < 1) throw new RangeError("n must be positive");
   return characterValue(0,n)[0];
 }
-export function isPrime(n) {
-  if (!Number.isInteger(n) || n < 2) return false;
-  for (let d=2;d*d<=n;d++) if (n%d===0) return false;
-  return true;
-}
 const plus=(a,b)=>[a[0]+b[0],a[1]+b[1]];
 const times=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const inverse=a=>{
@@ -58,7 +55,7 @@ export function geometric(terms,q) {
   return sum;
 }
 export function local(prime,s,character=0) {
-  if (!isPrime(prime) || prime>LIMITS.prime) throw new RangeError("prime");
+  if (!isLocalPrime(prime)) throw new RangeError("prime");
   const factor=times(characterValue(character,prime),nToMinusS(prime,s));
   return inverse([1-factor[0],-factor[1]]);
 }

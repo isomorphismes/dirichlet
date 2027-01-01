@@ -85,8 +85,18 @@ test("point probe follows quartic selector changes at the same point", async t =
   getElementById("portrait").getContext = () => null;
   getElementById("prime").value = "3";
   getElementById("prime").options = [{value:"2"}];
+  getElementById("character").options = ["2","3","7"].map(value => ({value}));
+  getElementById("generated-index").replaceChildren = fragment => {
+    getElementById("generated-index").options = fragment.options;
+  };
   const globals = {
-    document: {getElementById},
+    document: {
+      getElementById,
+      createElement: () => ({}),
+      createDocumentFragment: () => ({
+        options: [], appendChild(option) { this.options.push(option); }
+      })
+    },
     location: {search:"?model=1&prime=2&character=2"},
     window: new EventTarget()
   };
@@ -104,8 +114,7 @@ test("point probe follows quartic selector changes at the same point", async t =
     input.value = String(value);
     input.dispatchEvent(new Event(event));
   }
-  function check(sign, real, imag) {
-    const symbol = sign > 0 ? "χ₅⁺" : "χ₅⁻";
+  function check(sign, real, imag, symbol = sign > 0 ? "χ₅⁺" : "χ₅⁻") {
     assert.ok(getElementById("formula").textContent.includes(symbol));
     const lines = getElementById("probe").textContent.split("\n");
     assert.equal(lines[0], "s = 2 + 0i");
@@ -123,6 +132,20 @@ test("point probe follows quartic selector changes at the same point", async t =
     for (const sign of [-1,1]) {
       select("character", sign < 0 ? 3 : 2);
       check(sign, ...(mode === 2 ? [1,1/4] : [16/17,4/17]));
+    }
+  }
+  // The generated catalogue uses its own indices for the same conjugates.
+  select("character", 7);
+  select("generated-modulus", 5);
+  assert.deepEqual(getElementById("generated-index").options.map(o=>o.value),
+                   ["0","1","2","3"]);
+  for (const mode of [1,2,3]) {
+    select("model", mode);
+    select("cutoff", 2, "input");
+    for (const [index,sign] of [[1,1],[3,-1],[1,1]]) {
+      select("generated-index", index);
+      const [real,imag] = mode === 2 ? [1,1/4] : [16/17,4/17];
+      check(sign, real, imag, "χ(5,"+index+")");
     }
   }
 });
