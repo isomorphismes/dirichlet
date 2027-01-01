@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../code/characters.h"
@@ -17,10 +18,16 @@ typedef double complex (*value_function)(const struct dirichlet_character *,unsi
 typedef double complex (*evaluate_function)(
     const struct dirichlet_character *, unsigned, double complex);
 
-static void assert_coordinates(double complex z, double real, double imaginary) {
-    assert(fabs(creal(z)-real)<1e-13);
-    assert(fabs(cimag(z)-imaginary)<1e-13);
+static void check_coordinates(const char *operation, double complex z,
+                              double real, double imaginary) {
+    double x=creal(z), y=cimag(z);
+    if (!(fabs(x-real)<1e-13 && fabs(y-imaginary)<1e-13)) {
+        fprintf(stderr,"%s returned (%.17g, %.17g), expected (%.17g, %.17g)\n",
+                operation,x,y,real,imaginary);
+        abort();
+    }
 }
+#define assert_coordinates(z,x,y) check_coordinates(#z,(z),(x),(y))
 
 static void assert_invalid(double complex z) {
     assert(isnan(creal(z)) && isnan(cimag(z)));
@@ -68,7 +75,11 @@ int main(int argc, char **argv) {
     /* Factors at 2 and 3 for chi(2)=i and chi(3)=-i. */
     assert_coordinates(finite_product(&chi,3u,2.0),666.0/697.0,90.0/697.0);
     /* At this non-real argument, chi(2) times 2^(-s) equals 1/4. */
-    double complex s=CMPLX(2.0,acos(-1.0)/(2.0*log(2.0)));
+    /* Construct the caller's input at runtime just as in the grid consumer.
+       Verify both coordinates before testing the shared library. */
+    volatile double real_part=2.0, imaginary_part=acos(-1.0)/(2.0*log(2.0));
+    double complex s=CMPLX(real_part,imaginary_part);
+    assert_coordinates(s,2.0,2.2661800709135969);
     assert_coordinates(partial_sum(&chi,2u,s),1.25,0.0);
     assert_coordinates(local_factor(&chi,2u,s),4.0/3.0,0.0);
     assert_coordinates(finite_product(&chi,2u,s),4.0/3.0,0.0);
