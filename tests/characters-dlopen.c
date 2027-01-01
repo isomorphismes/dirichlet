@@ -18,20 +18,25 @@ typedef double complex (*value_function)(const struct dirichlet_character *,unsi
 typedef double complex (*evaluate_function)(
     const struct dirichlet_character *, unsigned, double complex);
 
-static void check_coordinates(const char *operation, double complex z,
+static void check_coordinates(const char *operation, double x, double y,
                               double real, double imaginary) {
-    double x=creal(z), y=cimag(z);
     if (!(fabs(x-real)<1e-13 && fabs(y-imaginary)<1e-13)) {
         fprintf(stderr,"%s returned (%.17g, %.17g), expected (%.17g, %.17g)\n",
                 operation,x,y,real,imaginary);
         abort();
     }
 }
-#define assert_coordinates(z,x,y) check_coordinates(#z,(z),(x),(y))
-
-static void assert_invalid(double complex z) {
-    assert(isnan(creal(z)) && isnan(cimag(z)));
-}
+/* Observe each return once, at the actual caller. Passing it through a
+   second complex-valued argument exposed the physical polar slots under
+   one ICK host profile. Only scalar coordinates enter the comparison. */
+#define assert_coordinates(expr,x,y) do { \
+    volatile double complex observed=(expr); \
+    check_coordinates(#expr,creal(observed),cimag(observed),(x),(y)); \
+} while (0)
+#define assert_invalid(expr) do { \
+    volatile double complex rejected=(expr); \
+    assert(isnan(creal(rejected)) && isnan(cimag(rejected))); \
+} while (0)
 
 int main(int argc, char **argv) {
     assert(argc==2);
@@ -69,7 +74,7 @@ int main(int argc, char **argv) {
     assert(generate(5,1,&chi));
     assert(verify(&chi));
     assert(chi.conductor==5u && chi.value_order==4u && chi.parity==1u);
-    assert(cabs(value(&chi,2u)-I)<1e-13);
+    assert_coordinates(value(&chi,2u),0.0,1.0);
     assert_coordinates(partial_sum(&chi,2u,2.0),1.0,0.25);
     assert_coordinates(local_factor(&chi,2u,2.0),16.0/17.0,4.0/17.0);
     /* Factors at 2 and 3 for chi(2)=i and chi(3)=-i. */
@@ -98,7 +103,7 @@ int main(int argc, char **argv) {
     assert_invalid(finite_product(&chi,2u,s));
     assert(generate(5,3,&chi));
     assert(verify(&chi));
-    assert(cabs(value(&chi,2u)+I)<1e-13);
+    assert_coordinates(value(&chi,2u),0.0,-1.0);
     assert_coordinates(local_factor(&chi,2u,2.0),16.0/17.0,-4.0/17.0);
     /* chi(2) is exactly zero. Evaluating 2^1100 first loses that fact. */
     assert(generate(2,0,&chi));
@@ -107,9 +112,9 @@ int main(int argc, char **argv) {
     assert_coordinates(finite_product(&chi,2u,-1100.0),1.0,0.0);
     assert(generate(8,2,&chi));
     assert(chi.conductor==8u && chi.parity==0u);
-    assert(cabs(value(&chi,7u)-1.0)<1e-13);
+    assert_coordinates(value(&chi,7u),1.0,0.0);
     assert(generate(1,0,&chi));
-    assert(cabs(value(&chi,0u)-1.0)<1e-13);
+    assert_coordinates(value(&chi,0u),1.0,0.0);
     assert_coordinates(partial_sum(&chi,3u,2.0),49.0/36.0,0.0);
     assert(dlclose(handle)==0);
     puts("Standalone C11 shared-library dlopen C ABI checks passed");
