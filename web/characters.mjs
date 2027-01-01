@@ -3,6 +3,7 @@
 // The 128-residue limit is an explicit resource bound, not a mathematical
 // restriction on character groups or a claim of analytic continuation.
 
+import {MAX_PRIME,isPrime,isLocalPrime} from "./primes.mjs";
 export const MAX_MODULUS = 128;
 const PI = Math.PI;
 
@@ -221,32 +222,30 @@ const inverse=z=>{
   const squared=z[0]*z[0]+z[1]*z[1];
   return [z[0]/squared,-z[1]/squared];
 };
-const prime=n=>{
-  if (n<2) return false;
-  for(let d=2;d*d<=n;d++) if(n%d===0)return false;
-  return true;
-};
 export function finiteCharacterSum(c,lastN,s) {
   if (!verifyCharacter(c) || !Number.isInteger(lastN) || lastN<0 || lastN>127)
     throw new RangeError("character or sum cutoff");
   let total=[0,0];
-  for (let n=1;n<=lastN;n++)
+  for (let n=1;n<=lastN;n++) {
+    if (c.phases[n%c.modulus]===-1) continue;
     total=add(total,multiply(coefficient(c,n),nToMinusS(n,s)));
+  }
   return total;
 }
 export function finiteCharacterLocal(c,p,s) {
-  if (!verifyCharacter(c) || !prime(p) || p>31)
+  if (!isLocalPrime(p) || !verifyCharacter(c))
     throw new RangeError("character or prime");
+  if (c.phases[p%c.modulus]===-1) return [1,0];
   const x=multiply(coefficient(c,p),nToMinusS(p,s));
   return inverse([1-x[0],-x[1]]);
 }
 export function finiteCharacterProduct(c,lastPrime,s) {
   if (!verifyCharacter(c) || !Number.isInteger(lastPrime) ||
-      lastPrime<0 || lastPrime>31)
+      lastPrime<0 || lastPrime>MAX_PRIME)
     throw new RangeError("character or prime cutoff");
   let value=[1,0];
   for (let p=2;p<=lastPrime;p++)
-    if (prime(p)) {
+    if (isPrime(p) && c.phases[p%c.modulus]!==-1) {
       const x=multiply(coefficient(c,p),nToMinusS(p,s));
       value=multiply(value,inverse([1-x[0],-x[1]]));
     }

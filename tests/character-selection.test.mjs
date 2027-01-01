@@ -4,7 +4,7 @@ import {
   MAX_MODULUS, characterCount, generateCharacter, verifyCharacter, characterValue,
   finiteCharacterSum, finiteCharacterLocal, finiteCharacterProduct
 } from "../web/characters.mjs";
-import {shaderCharacterPayload} from "../web/character-selection.mjs";
+import {evaluateSelected, shaderCharacterPayload} from "../web/character-selection.mjs";
 
 const copy = character => ({...character,phases:[...character.phases]});
 function rejectDescriptor(character,label) {
@@ -15,6 +15,15 @@ function rejectDescriptor(character,label) {
   assert.throws(()=>finiteCharacterLocal(character,3,[2,0]),RangeError,label+": local factor");
   assert.throws(()=>finiteCharacterProduct(character,5,[2,0]),RangeError,label+": finite product");
 }
+
+test("a zero character value contributes nothing even if the power would overflow",()=>{
+  const chi=generateCharacter(2,0);
+  for (const model of [1,2,3]) {
+    const [real,imaginary]=evaluateSelected(model,2,2,[-1100,0],chi);
+    assert.equal(real,1);
+    assert.ok(imaginary===0);
+  }
+});
 
 test("descriptor indices must be bounded nonnegative integers",()=>{
   const character=generateCharacter(5,1);
@@ -28,6 +37,24 @@ test("a quartic character and its conjugate cannot exchange indices",()=>{
     assert.equal(shaderCharacterPayload(character).phases[2],index);
     assert.deepEqual(finiteCharacterSum(character,2,[2,0]),[1,sign/4]);
     rejectDescriptor({...character,index:4-index},"conjugate with index "+index);
+  }
+});
+
+test("preset and generated local factors require the same bounded integer prime",()=>{
+  const point=[2,0];
+  for (const [preset,index,sign] of [[2,1,1],[3,3,-1]]) {
+    const generated=generateCharacter(5,index);
+    for (const p of [undefined,NaN,Infinity,null,"2",2n,2.5,-2,0,1,4,37,Symbol("prime")]) {
+      assert.throws(()=>finiteCharacterLocal(generated,p,point),RangeError);
+      for (const selection of [preset,generated])
+        assert.throws(()=>evaluateSelected(1,2,p,point,selection),RangeError);
+    }
+    for (const selection of [preset,generated]) {
+      const [re,im]=evaluateSelected(1,2,2,point,selection);
+      assert.ok(Math.abs(re-16/17)<1e-14 && Math.abs(im-sign*4/17)<1e-14);
+      const [upperReal,upperImag]=evaluateSelected(1,2,31,point,selection);
+      assert.ok(Math.abs(upperReal-961/960)<1e-14 && upperImag===0);
+    }
   }
 });
 

@@ -314,6 +314,7 @@ double complex dirichlet_characters_local_factor(
 ) {
     if (prime>MAX_PRIME || !is_prime(prime) || !valid_for_evaluation(c))
         return invalid_value();
+    if (c->phase[prime%c->modulus]<0) return 1.0;
     return 1.0/(1.0-coefficient(c,prime)*n_to_minus_s(prime,s));
 }
 double complex dirichlet_characters_finite_product(
@@ -323,7 +324,7 @@ double complex dirichlet_characters_finite_product(
         return invalid_value();
     double complex total=1.0;
     for (unsigned p=2u;p<=last_prime;++p) {
-        if (!is_prime(p)) continue;
+        if (!is_prime(p) || c->phase[p%c->modulus]<0) continue;
         total*=1.0/(1.0-coefficient(c,p)*n_to_minus_s(p,s));
     }
     return total;
